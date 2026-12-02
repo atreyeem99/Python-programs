@@ -48584,3 +48584,35 @@ print(df1.to_string(index=False))
 
 print("\nUpdated successfully!")
 ```
+#
+```
+import pandas as pd
+
+# ============================================================
+# Input files
+# ============================================================
+
+files = [
+    "AP_CIS_CISD_results.csv",
+    "BNPAH_CIS_CISD_results.csv",
+    "NAH_CIS_CISD_results.csv"
+]
+
+# ============================================================
+# Calculate CIS singlet-triplet gap
+# ============================================================
+
+for filename in files:
+
+    df = pd.read_csv(filename)
+
+    # Calculate S1(CIS) - T1(CIS)
+    df["STG_CIS"] = df["S1_CIS_eV"] - df["T1_CIS_eV"]
+
+    # Save the updated CSV
+    df.to_csv(filename, index=False)
+
+    print(f"Updated: {filename}")
+
+print("\nAll files processed successfully!")
+```
