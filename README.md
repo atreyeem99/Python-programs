@@ -48616,3 +48616,126 @@ for filename in files:
 
 print("\nAll files processed successfully!")
 ```
+#
+```
+import pandas as pd
+import matplotlib.pyplot as plt
+import numpy as np
+from matplotlib.patches import Patch
+
+# Read data
+df = pd.read_csv("FO_results.csv")
+df = df.dropna(subset=["Name", "S1_eV", "T1_eV", "FOSTG_eV"])
+
+# Arial font
+plt.rcParams["font.family"] = "Arial"
+plt.rcParams["font.size"] = 12
+plt.rcParams["axes.linewidth"] = 1.2
+
+# Colours inspired by your reference image
+color_s1 = "#CC7C2E"       # Warm orange
+color_t1 = "#3070AD"       # Blue
+color_stg = "#269B68"      # Bright green
+
+n = len(df)
+
+# Scale STG bars separately to make small gaps visible
+max_excitation = max(df["S1_eV"].max(), df["T1_eV"].max())
+max_gap = max(df["FOSTG_eV"].abs().max(), 1e-8)
+stg_scale = 0.30 * max_excitation / max_gap
+
+# Figure
+fig, ax = plt.subplots(figsize=(8, max(4.5, n * 0.85)))
+
+bar_height = 0.48
+group_spacing = 3.2
+
+for i, row in df.iterrows():
+
+    base = (n - 1 - i) * group_spacing
+
+    y_s1 = base + 2
+    y_t1 = base + 1
+    y_stg = base
+
+    s1 = row["S1_eV"]
+    t1 = row["T1_eV"]
+    gap = row["FOSTG_eV"]
+
+    # S1 and T1
+    ax.barh(y_s1, s1, height=bar_height,
+            color=color_s1, edgecolor="none", zorder=3)
+
+    ax.barh(y_t1, t1, height=bar_height,
+            color=color_t1, edgecolor="none", zorder=3)
+
+    # STG: separately scaled for visibility
+    visual_gap = gap * stg_scale
+
+    ax.barh(y_stg, visual_gap, height=bar_height,
+            color=color_stg, edgecolor="none", zorder=3)
+
+    # Numerical labels: always show actual energies
+    ax.text(s1 + 0.04, y_s1, f"{s1:.3f}",
+            va="center", ha="left", fontsize=10, color=color_s1)
+
+    ax.text(t1 + 0.04, y_t1, f"{t1:.3f}",
+            va="center", ha="left", fontsize=10, color=color_t1)
+
+    if gap >= 0:
+        ax.text(visual_gap + 0.04, y_stg, f"{gap:+.3f}",
+                va="center", ha="left", fontsize=10, color=color_stg)
+    else:
+        ax.text(visual_gap - 0.04, y_stg, f"{gap:+.3f}",
+                va="center", ha="right", fontsize=10, color=color_stg)
+
+# Central zero-energy line
+ax.axvline(0, color="black", linewidth=1.4, zorder=2)
+
+# Method names at the centre of each group
+yticks = [(n - 1 - i) * group_spacing + 1 for i in range(n)]
+ax.set_yticks(yticks)
+ax.set_yticklabels(df["Name"], fontsize=11)
+
+# Axis range
+left_limit = min(-0.9, df["FOSTG_eV"].min() * stg_scale - 0.4)
+right_limit = max_excitation * 1.25
+
+ax.set_xlim(left_limit, right_limit)
+
+ax.set_xlabel("Energy (eV)", fontsize=14, labelpad=10)
+
+# Grid and background
+ax.set_axisbelow(True)
+ax.grid(axis="x", linestyle="--", linewidth=0.7, alpha=0.25)
+ax.set_facecolor("#FFFFFF")
+fig.patch.set_facecolor("#FFFFFF")
+
+# Legend
+legend_elements = [
+    Patch(facecolor=color_s1, label="S$_1$ excitation"),
+    Patch(facecolor=color_t1, label="T$_1$ excitation"),
+    Patch(facecolor=color_stg, label="Frozen ST gap (scaled)")
+]
+
+ax.legend(handles=legend_elements,
+          loc="lower right",
+          frameon=False,
+          fontsize=11)
+
+# Clean appearance
+ax.spines["top"].set_visible(False)
+ax.spines["right"].set_visible(False)
+ax.spines["left"].set_visible(False)
+ax.tick_params(axis="y", length=0, pad=10)
+ax.tick_params(axis="x", labelsize=11)
+
+ax.invert_yaxis()
+
+plt.tight_layout()
+
+plt.savefig("FO_energy_plot.png", dpi=600, bbox_inches="tight")
+plt.savefig("FO_energy_plot.pdf", bbox_inches="tight")
+
+plt.show()
+```
