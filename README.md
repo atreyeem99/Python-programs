@@ -48739,3 +48739,53 @@ plt.savefig("FO_energy_plot.pdf", bbox_inches="tight")
 
 plt.show()
 ```
+#
+```
+import os
+import re
+import glob
+import csv
+
+output_file = "FO_B3LYP_results.csv"
+
+rows = []
+
+folders = sorted(glob.glob("TEST_AP1_frozen_only_*"))
+
+for folder in folders:
+    file_path = os.path.join(folder, "TBI_075", "output.txt")
+
+    if not os.path.isfile(file_path):
+        print(f"Missing: {file_path}")
+        continue
+
+    with open(file_path, "r") as f:
+        content = f.read()
+
+    # Extract method name
+    name_match = re.search(r"^\s*(FO-B3LYP@B3LYP)\s*$", content, re.MULTILINE)
+
+    # Extract excitation energies and frozen ST gap
+    s_match = re.search(r"S excitation\s*:\s*([-+]?\d*\.?\d+)\s*eV", content)
+    t_match = re.search(r"T excitation\s*:\s*([-+]?\d*\.?\d+)\s*eV", content)
+    gap_match = re.search(r"Frozen ST gap\s*:\s*([-+]?\d*\.?\d+)\s*eV", content)
+
+    if name_match and s_match and t_match and gap_match:
+        rows.append([
+            name_match.group(1),
+            float(s_match.group(1)),
+            float(t_match.group(1)),
+            float(gap_match.group(1))
+        ])
+    else:
+        print(f"Could not extract all values from: {file_path}")
+
+# Write CSV
+with open(output_file, "w", newline="") as f:
+    writer = csv.writer(f)
+    writer.writerow(["Name", "S1_eV", "T1_eV", "FOSTG_eV"])
+    writer.writerows(rows)
+
+print(f"Extracted {len(rows)} results from {len(folders)} folders.")
+print(f"Saved to: {output_file}")
+```
