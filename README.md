@@ -48789,3 +48789,180 @@ with open(output_file, "w", newline="") as f:
 print(f"Extracted {len(rows)} results from {len(folders)} folders.")
 print(f"Saved to: {output_file}")
 ```
+#
+```
+
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+from pathlib import Path
+
+# --------------------------------------------------
+# Input CSV files
+# --------------------------------------------------
+
+csv_files = [
+    "14156_wigner_energies.csv",
+    "15138_wigner_energies.csv",
+    "27085_wigner_energies.csv",
+    "31968_wigner_energies.csv"
+]
+
+# Output directory
+output_dir = Path("Wigner_distribution_plots")
+output_dir.mkdir(exist_ok=True)
+
+# --------------------------------------------------
+# Plot settings
+# --------------------------------------------------
+
+plt.rcParams.update({
+    "font.family": "Arial",
+    "font.size": 16,
+    "axes.labelsize": 17,
+    "xtick.labelsize": 14,
+    "ytick.labelsize": 14,
+    "legend.fontsize": 14,
+    "pdf.fonttype": 42,
+    "ps.fonttype": 42
+})
+
+colors = {
+    "S1": "#2878B5",
+    "T1": "#E76F51",
+    "STG": "#299D75"
+}
+
+# --------------------------------------------------
+# Gaussian KDE function (NumPy only)
+# --------------------------------------------------
+
+def kde(data, x, bandwidth=None):
+
+    data = np.asarray(data)
+
+    n = len(data)
+
+    if bandwidth is None:
+        std = np.std(data, ddof=1)
+        bandwidth = 1.06 * std * n**(-1/5)
+
+    bandwidth = max(bandwidth, 1e-8)
+
+    density = np.zeros_like(x, dtype=float)
+
+    for value in data:
+        density += np.exp(-0.5 * ((x - value) / bandwidth)**2)
+
+    density /= (n * bandwidth * np.sqrt(2 * np.pi))
+
+    return density
+
+
+# --------------------------------------------------
+# Generate plots
+# --------------------------------------------------
+
+for csv_file in csv_files:
+
+    print(f"\nProcessing {csv_file}...")
+
+    df = pd.read_csv(
+        csv_file,
+        header=None,
+        names=["Name", "S1", "T1", "STG"],
+        skipinitialspace=True
+    )
+
+    # Convert energy columns to numeric
+    for col in ["S1", "T1", "STG"]:
+        df[col] = pd.to_numeric(df[col], errors="coerce")
+
+    df = df.dropna(subset=["S1", "T1", "STG"])
+
+    # Create square figure
+    fig, ax = plt.subplots(figsize=(7, 7))
+
+    # Grey background
+    ax.set_facecolor("#F0F0F0")
+
+    ax.grid(
+        True,
+        color="grey",
+        linestyle="-",
+        linewidth=0.7,
+        alpha=0.4
+    )
+
+    # Common x-axis centred at zero
+    all_values = df[["S1", "T1", "STG"]].values.flatten()
+    max_abs = np.max(np.abs(all_values))
+
+    x = np.linspace(-max_abs * 1.1, max_abs * 1.1, 600)
+
+    # Plot three KDE curves
+    for col in ["S1", "T1", "STG"]:
+
+        density = kde(df[col].values, x)
+
+        ax.plot(
+            x,
+            density,
+            color=colors[col],
+            linewidth=2.8,
+            label=col
+        )
+
+    # Zero reference line
+    ax.axvline(
+        0,
+        color="black",
+        linestyle="--",
+        linewidth=1.2,
+        alpha=0.7
+    )
+
+    # Axis labels
+    ax.set_xlabel("Energy (eV)", labelpad=10)
+    ax.set_ylabel("Probability density", labelpad=10)
+
+    # X-axis limits
+    ax.set_xlim(-max_abs * 1.1, max_abs * 1.1)
+
+    # Legend
+    ax.legend(
+        loc="best",
+        frameon=True,
+        facecolor="white",
+        edgecolor="grey"
+    )
+
+    # Square plotting area
+    ax.set_box_aspect(1)
+
+    # Borders
+    for spine in ax.spines.values():
+        spine.set_linewidth(1.2)
+
+    plt.tight_layout()
+
+    # Save PDF
+    output_name = output_dir / (
+        Path(csv_file).stem + "_distribution.pdf"
+    )
+
+    plt.savefig(
+        output_name,
+        format="pdf",
+        bbox_inches="tight"
+    )
+
+    print(f"Saved: {output_name}")
+
+    # Display plot
+    plt.show()
+
+    plt.close(fig)
+
+print("\nAll four plots displayed and saved successfully!")
+```
