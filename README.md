@@ -48966,3 +48966,44 @@ for csv_file in csv_files:
 
 print("\nAll four plots displayed and saved successfully!")
 ```
+#
+```
+
+import os
+import shutil
+from pathlib import Path
+
+# Source and destination directories
+source_dir = Path("wigner_geometries")
+destination_dir = Path("SCS-PBE-QIDH_VDZ_wigner_geometries")
+
+# tddft.com template
+template_file = destination_dir / "tddft.com"
+
+# Check directories and template
+if not source_dir.is_dir():
+    raise FileNotFoundError(f"Source folder not found: {source_dir}")
+
+if not template_file.is_file():
+    raise FileNotFoundError(f"Template file not found: {template_file}")
+
+# Process all XYZ files
+xyz_files = sorted(source_dir.glob("*.xyz"))
+
+for xyz_file in xyz_files:
+
+    # Create folder using the XYZ filename without extension
+    folder_name = xyz_file.stem
+    new_folder = destination_dir / folder_name
+    new_folder.mkdir(parents=True, exist_ok=True)
+
+    # Copy XYZ file as geom.xyz
+    shutil.copy2(xyz_file, new_folder / "geom.xyz")
+
+    # Copy tddft.com
+    shutil.copy2(template_file, new_folder / "tddft.com")
+
+    print(f"Created: {folder_name}")
+
+print(f"\nCompleted! Processed {len(xyz_files)} XYZ files.")
+```
