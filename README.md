@@ -49075,3 +49075,35 @@ for filename in files:
 
 print("\nAll files processed successfully!")
 ```
+#
+```
+import pandas as pd
+
+# ============================================================
+# Read CSV files
+# ============================================================
+
+df1 = pd.read_csv("BNPAH28_with_LCC2_f.csv")
+
+# SOC_OOP.csv is whitespace-separated
+df2 = pd.read_csv("SOC_OOP.csv", sep=r'\s+')
+
+# ============================================================
+# Match molecules and extract OOP RMS(A)
+# ============================================================
+
+df1 = df1.merge(
+    df2[["Molecule", "OOP RMS(A)"]],
+    on="Molecule",
+    how="left"
+)
+
+# ============================================================
+# Save updated CSV
+# ============================================================
+
+df1.to_csv("BNPAH28_with_LCC2_f.csv", index=False)
+
+print(df1.to_string(index=False))
+print("\nUpdated CSV successfully!")
+```
