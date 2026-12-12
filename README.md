@@ -49177,3 +49177,55 @@ df1.to_csv("BNPAH28_with_LCC2_f.csv", index=False)
 print("\nUpdated CSV:")
 print(df1.to_string(index=False))
 ```
+#
+```
+
+import os
+import shutil
+
+# Source and destination directories
+source_dir = "/home/atreyee/Project_AP_distorted/Range_sep_HybFunc/Method_wB97M-D4"
+destination_dir = "/home/atreyee/Project_AP_distorted/Basis_set_comparison/Opt_FREQ_wB97MD4/AVDZ"
+
+# opt.com file in the destination's main directory
+opt_file = os.path.join(destination_dir, "opt.com")
+
+# Check that opt.com exists
+if not os.path.isfile(opt_file):
+    raise FileNotFoundError(f"opt.com not found: {opt_file}")
+
+# Loop through all subdirectories in the source
+for folder in os.listdir(source_dir):
+
+    source_subfolder = os.path.join(source_dir, folder)
+
+    # Process directories only
+    if os.path.isdir(source_subfolder):
+
+        destination_subfolder = os.path.join(destination_dir, folder)
+
+        # Create corresponding destination folder
+        os.makedirs(destination_subfolder, exist_ok=True)
+
+        # Copy geom_UFF.xyz
+        xyz_file = os.path.join(source_subfolder, "geom_UFF.xyz")
+
+        if os.path.isfile(xyz_file):
+            shutil.copy2(
+                xyz_file,
+                os.path.join(destination_subfolder, "geom_UFF.xyz")
+            )
+            print(f"Copied geom_UFF.xyz: {folder}")
+        else:
+            print(f"WARNING: geom_UFF.xyz not found in {folder}")
+
+        # Copy opt.com into the destination subfolder
+        shutil.copy2(
+            opt_file,
+            os.path.join(destination_subfolder, "opt.com")
+        )
+
+        print(f"Copied opt.com: {folder}")
+
+print("\nAll operations completed.")
+```
