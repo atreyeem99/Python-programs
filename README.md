@@ -49229,3 +49229,112 @@ for folder in os.listdir(source_dir):
 
 print("\nAll operations completed.")
 ```
+#
+```
+
+import os
+
+# Source and destination directories
+source_dir = "/home/atreyee/Project_AP_distorted/Basis_set_comparison/Opt_FREQ_wB97MD4/AVDZ"
+
+destination_dir = "/home/atreyee/Project_AP_distorted/Basis_set_comparison/L-CC2/AVDZ_on_MD4_AVDZ_geom"
+
+# Create destination directory
+os.makedirs(destination_dir, exist_ok=True)
+
+# Molpro input template
+molpro_template = """memory,8,g
+
+charge=0
+
+gdirect
+
+symmetry,nosym;orient,noorient
+
+geometry={{
+{coordinates}
+}}
+
+basis={{
+default,avdz
+
+set,mp2fit
+default,avdz/mp2fit
+
+set,jkfit
+default,avdz/jkfit
+}}
+
+df-hf
+
+{{lt-df-lcc2                       !ground state CC2
+eom,-6.1,triplet=1, tranes=-2.1,propes=-2.1
+eomprint,popul=-1,loceom=-1 }}
+"""
+
+# Loop through all source subfolders
+for folder in sorted(os.listdir(source_dir)):
+
+    source_subfolder = os.path.join(source_dir, folder)
+
+    if not os.path.isdir(source_subfolder):
+        continue
+
+    # Input XYZ file
+    xyz_file = os.path.join(source_subfolder, "geom_DFT_S0.xyz")
+
+    if not os.path.isfile(xyz_file):
+        print(f"WARNING: geom_DFT_S0.xyz not found in {folder}")
+        continue
+
+    # Read XYZ file
+    with open(xyz_file, "r") as f:
+        lines = f.readlines()
+
+    if len(lines) < 3:
+        print(f"WARNING: Invalid XYZ file in {folder}")
+        continue
+
+    # Extract and format coordinates (skip first two lines)
+    coordinates_list = []
+
+    for line in lines[2:]:
+
+        parts = line.split()
+
+        if len(parts) < 4:
+            continue
+
+        atom = parts[0]
+        x, y, z = parts[1:4]
+
+        # Uniform coordinate formatting
+        coordinates_list.append(
+            f"  {atom:<3s} "
+            f"{float(x):>20.12f} "
+            f"{float(y):>20.12f} "
+            f"{float(z):>20.12f}"
+        )
+
+    coordinates = "\n".join(coordinates_list)
+
+    # Create corresponding destination subfolder
+    destination_subfolder = os.path.join(destination_dir, folder)
+
+    os.makedirs(destination_subfolder, exist_ok=True)
+
+    # Generate Molpro input
+    molpro_input = molpro_template.format(
+        coordinates=coordinates
+    )
+
+    # Write inp.com
+    inp_file = os.path.join(destination_subfolder, "inp.com")
+
+    with open(inp_file, "w") as f:
+        f.write(molpro_input)
+
+    print(f"Created: {folder}/inp.com")
+
+print("\nAll Molpro input files generated successfully!")
+```
