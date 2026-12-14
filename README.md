@@ -49338,3 +49338,85 @@ for folder in sorted(os.listdir(source_dir)):
 
 print("\nAll Molpro input files generated successfully!")
 ```
+#
+```
+
+import os
+import shutil
+
+# Source and destination directories
+source_dir = "/home/atreyee/Project_AP_distorted/Basis_set_comparison/Opt_FREQ_wB97MD4/AVDZ"
+
+destination_dir = "/home/atreyee/Project_AP_distorted/Basis_set_comparison/L-CC2/AVDZ_on_MD4_AVDZ_geom"
+
+# Create destination directory if it does not exist
+os.makedirs(destination_dir, exist_ok=True)
+
+# Molpro input template
+molpro_template = """memory,8,g
+
+charge=0
+
+gdirect
+
+symmetry,nosym;orient,noorient
+
+geometry={{
+{coordinates}
+}}
+
+basis={{
+default,avdz
+
+set,mp2fit
+default,avdz/mp2fit
+
+set,jkfit
+default,avdz/jkfit
+}}
+
+df-hf
+
+{{lt-df-lcc2                       !ground state CC2
+eom,-6.1,triplet=1, tranes=-2.1,propes=-2.1
+eomprint,popul=-1,loceom=-1 }}
+"""
+
+# Loop through all subfolders
+for folder in os.listdir(source_dir):
+
+    source_subfolder = os.path.join(source_dir, folder)
+
+    if not os.path.isdir(source_subfolder):
+        continue
+
+    xyz_file = os.path.join(source_subfolder, "geom_DFT_S0.xyz")
+
+    # Check whether XYZ file exists
+    if not os.path.isfile(xyz_file):
+        print(f"WARNING: geom_DFT_S0.xyz not found in {folder}")
+        continue
+
+    # Read XYZ file
+    with open(xyz_file, "r") as f:
+        lines = f.readlines()
+
+    # Skip first two lines and retain only atomic coordinates
+    coordinates = "".join(lines[2:]).strip()
+
+    # Create corresponding destination subfolder
+    destination_subfolder = os.path.join(destination_dir, folder)
+    os.makedirs(destination_subfolder, exist_ok=True)
+
+    # Write Molpro input file
+    inp_file = os.path.join(destination_subfolder, "inp.com")
+
+    molpro_input = molpro_template.format(coordinates=coordinates)
+
+    with open(inp_file, "w") as f:
+        f.write(molpro_input)
+
+    print(f"Created inp.com: {folder}")
+
+print("\nAll Molpro input files created successfully.")
+```
