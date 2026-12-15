@@ -49420,3 +49420,138 @@ for folder in os.listdir(source_dir):
 
 print("\nAll Molpro input files created successfully.")
 ```
+#
+```
+
+import os
+import re
+
+# Input file
+input_file = "all_geom.txt"
+
+# Output directory
+output_dir = "Extracted_Geometries"
+os.makedirs(output_dir, exist_ok=True)
+
+# Read complete text file
+with open(input_file, "r") as f:
+    lines = f.readlines()
+
+i = 0
+count = 0
+
+while i < len(lines):
+
+    line = lines[i].strip()
+
+    # Identify molecule description
+    if line.startswith("MOLECULE:"):
+
+        # Extract metadata
+        match = re.search(
+            r"MOLECULE:\s*(.*?),\s*STATE:\s*(.*?),\s*Species:\s*(.*?),\s*Phase:\s*(.*)",
+            line
+        )
+
+        if not match:
+            i += 1
+            continue
+
+        molecule = match.group(1).strip()
+        state = match.group(2).strip()
+        species = match.group(3).strip()
+        phase = match.group(4).strip()
+
+        # Construct folder name
+        # Remove brackets and replace spaces with underscores
+        species_clean = species.replace("(", "").replace(")", "")
+        species_clean = species_clean.replace("Site ", "")
+        species_clean = species_clean.replace(" ", "_")
+
+        folder_name = (
+            f"{molecule}_{state}_{species_clean}_{phase}"
+        )
+
+        folder_name = folder_name.replace(" ", "_")
+
+        folder_path = os.path.join(output_dir, folder_name)
+        os.makedirs(folder_path, exist_ok=True)
+
+        # Find atom count (first standalone integer after description)
+        j = i + 1
+        atom_count = None
+
+        while j < len(lines):
+            stripped = lines[j].strip()
+
+            if re.fullmatch(r"\d+", stripped):
+                atom_count = int(stripped)
+                break
+
+            j += 1
+
+        if atom_count is None:
+            i += 1
+            continue
+
+        # Extract coordinates
+        coordinates = []
+        j += 1
+
+        while j < len(lines) and len(coordinates) < atom_count:
+
+            stripped = lines[j].strip()
+            parts = stripped.split()
+
+            if (
+                len(parts) == 4
+                and parts[0] in {
+                    "C", "N", "H", "O", "B", "F", "S",
+                    "P", "Cl", "Br", "I", "Si"
+                }
+            ):
+                try:
+                    float(parts[1])
+                    float(parts[2])
+                    float(parts[3])
+
+                    coordinates.append(stripped)
+
+                except ValueError:
+                    pass
+
+            j += 1
+
+        # Write XYZ file only if all atoms were extracted
+        if len(coordinates) == atom_count:
+
+            xyz_path = os.path.join(folder_path, "geom.xyz")
+
+            with open(xyz_path, "w") as xyz:
+
+                xyz.write(f"{atom_count}\n")
+                xyz.write(f"{molecule} {state} {phase}\n")
+
+                xyz.write("\n".join(coordinates))
+                xyz.write("\n")
+
+            count += 1
+
+            print(f"Created: {folder_name}/geom.xyz")
+
+        else:
+            print(
+                f"WARNING: {folder_name} - Expected {atom_count} "
+                f"atoms, found {len(coordinates)}"
+            )
+
+        i = j
+
+    else:
+        i += 1
+
+print("\n--------------------------------")
+print(f"Total geometries extracted: {count}")
+print(f"Output directory: {output_dir}")
+print("--------------------------------")
+```
