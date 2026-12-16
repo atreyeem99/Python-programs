@@ -49555,3 +49555,88 @@ print(f"Total geometries extracted: {count}")
 print(f"Output directory: {output_dir}")
 print("--------------------------------")
 ```
+#
+```
+
+import os
+import shutil
+
+base_dir = "/home/atreyee/Project_pka_SOC"
+
+source_dir = os.path.join(base_dir, "Extracted_Geometries")
+vacuum_dir = os.path.join(base_dir, "Vacuum")
+aqueous_dir = os.path.join(base_dir, "Aqueous")
+
+
+def sort_folders(phase, destination):
+
+    soc_source = os.path.join(destination, "soc.com")
+
+    if not os.path.isfile(soc_source):
+        print(f"ERROR: soc.com not found in {destination}")
+        return 0
+
+    count = 0
+
+    for folder_name in os.listdir(source_dir):
+
+        source_folder = os.path.join(source_dir, folder_name)
+
+        if not os.path.isdir(source_folder):
+            continue
+
+        if not folder_name.endswith("_" + phase):
+            continue
+
+        destination_folder = os.path.join(destination, folder_name)
+
+        # Copy complete molecule folder
+        shutil.copytree(
+            source_folder,
+            destination_folder,
+            dirs_exist_ok=True
+        )
+
+        # Read original soc.com
+        with open(soc_source, "r") as f:
+            content = f.read()
+
+        # Modify first line for aqueous molecules
+        if phase == "Aqueous":
+            content = content.replace(
+                "def2/J",
+                "def2/J CPCM(Water)"
+            )
+
+        # Change charge for protonated molecules
+        if "Protonated" in folder_name:
+            content = content.replace(
+                "* xyzfile 0 1 geom.xyz",
+                "* xyzfile 1 1 geom.xyz"
+            )
+
+        # Write modified soc.com inside molecule folder
+        soc_destination = os.path.join(
+            destination_folder, "soc.com"
+        )
+
+        with open(soc_destination, "w") as f:
+            f.write(content)
+
+        count += 1
+        print(f"Created: {folder_name}/soc.com")
+
+    return count
+
+
+# Process Vacuum and Aqueous folders
+vacuum_count = sort_folders("Vacuum", vacuum_dir)
+aqueous_count = sort_folders("Aqueous", aqueous_dir)
+
+
+print("\n======================================")
+print(f"Vacuum folders copied: {vacuum_count}")
+print(f"Aqueous folders copied: {aqueous_count}")
+print(f"Total folders processed: {vacuum_count + aqueous_count}")
+print("======================================")
+```
