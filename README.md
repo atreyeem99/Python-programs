@@ -49640,3 +49640,52 @@ print(f"Aqueous folders copied: {aqueous_count}")
 print(f"Total folders processed: {vacuum_count + aqueous_count}")
 print("======================================")
 ```
+#
+```
+import os
+import shutil
+
+# Source and destination directories
+source_dir = "/home/atreyee/Project_SOC/BNPAH_top28SOC_T1_UKS_OPT_freq_wB97MD4_def2TZVP"
+dest_dir = "/home/atreyee/Project_SOC/SOC_at_T1_UKS_geom"
+
+# Common SOC input file
+soc_file = os.path.join(dest_dir, "soc.com")
+
+# Check whether soc.com exists
+if not os.path.isfile(soc_file):
+    raise FileNotFoundError(f"soc.com not found: {soc_file}")
+
+# Go through all subfolders in the source directory
+for folder in os.listdir(source_dir):
+
+    source_folder = os.path.join(source_dir, folder)
+
+    # Skip files; process only directories
+    if not os.path.isdir(source_folder):
+        continue
+
+    # Create corresponding destination folder
+    dest_folder = os.path.join(dest_dir, folder)
+    os.makedirs(dest_folder, exist_ok=True)
+
+    # Source geometry file
+    source_geom = os.path.join(source_folder, "geom_t1_UKS.xyz")
+
+    # Destination geometry file
+    dest_geom = os.path.join(dest_folder, "geom.xyz")
+
+    # Copy geometry
+    if os.path.isfile(source_geom):
+        shutil.copy2(source_geom, dest_geom)
+        print(f"Copied geometry: {folder}")
+    else:
+        print(f"WARNING: geom_t1_UKS.xyz not found in {folder}")
+
+    # Copy soc.com into the destination subfolder
+    shutil.copy2(soc_file, os.path.join(dest_folder, "soc.com"))
+
+    print(f"Copied soc.com: {folder}")
+
+print("\nAll folders processed successfully!")
+```
