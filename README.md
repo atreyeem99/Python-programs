@@ -49823,3 +49823,207 @@ print(f"Total molecules processed: {len(molecule_folders)}")
 print(f"Total samples processed: {total_samples}")
 print("===================================")
 ```
+#
+```
+
+import numpy as np
+from pathlib import Path
+
+# =====================================================
+# MAIN DIRECTORY
+# =====================================================
+
+BASE_DIR = Path(
+    "/Users/atreyeemajumdar/Project_SOC/Top_10_SOC/Wigner_sampling"
+)
+
+# =====================================================
+# READ XYZ
+# =====================================================
+
+def read_xyz(filename):
+
+    with open(filename, "r") as f:
+        lines = f.readlines()
+
+    n_atoms = int(lines[0].strip())
+
+    elements = []
+    coordinates = []
+
+    for line in lines[2:2+n_atoms]:
+        parts = line.split()
+        elements.append(parts[0])
+        coordinates.append([float(x) for x in parts[1:4]])
+
+    return elements, np.array(coordinates)
+
+
+# =====================================================
+# KABSCH ALIGNMENT
+# =====================================================
+
+def align_structure(reference, mobile, fit_indices):
+
+    ref_center = reference[fit_indices].mean(axis=0)
+    mob_center = mobile[fit_indices].mean(axis=0)
+
+    P = mobile[fit_indices] - mob_center
+    Q = reference[fit_indices] - ref_center
+
+    U, S, Vt = np.linalg.svd(P.T @ Q)
+
+    D = np.eye(3)
+
+    if np.linalg.det(U @ Vt) < 0:
+        D[2, 2] = -1
+
+    rotation = U @ D @ Vt
+
+    return (mobile - mob_center) @ rotation + ref_center
+
+
+# =====================================================
+# WRITE MULTIPHASE CIF
+# =====================================================
+
+def write_multiphase_cif(filename, phase_data):
+
+    # Common cubic cell for all phases
+    all_coords = np.vstack([coords for elements, coords, title in phase_data])
+
+    minimum = all_coords.min()
+    maximum = all_coords.max()
+
+    margin = 10.0
+    shift = margin - minimum
+    cell_length = maximum - minimum + 2 * margin
+
+    # Use a common cell and common origin
+    # for every phase.
+    with open(filename, "w") as f:
+
+        for phase_number, (elements, coords, title) in enumerate(phase_data, 1):
+
+            shifted = coords + shift
+            fractional = shifted / cell_length
+
+            block_name = (
+                title.replace("-", "_").replace(".", "_")
+            )
+
+            f.write(f"\ndata_{block_name}\n")
+
+            f.write(f"_audit_creation_method 'Wigner geometry overlay'\n")
+            f.write(f"_cell_length_a {cell_length:.6f}\n")
+            f.write(f"_cell_length_b {cell_length:.6f}\n")
+            f.write(f"_cell_length_c {cell_length:.6f}\n")
+            f.write("_cell_angle_alpha 90\n")
+            f.write("_cell_angle_beta 90\n")
+            f.write("_cell_angle_gamma 90\n")
+
+            f.write("_space_group_name_H-M_alt 'P 1'\n")
+            f.write("_space_group_IT_number 1\n")
+
+            f.write("\nloop_\n")
+            f.write("_atom_site_label\n")
+            f.write("_atom_site_type_symbol\n")
+            f.write("_atom_site_fract_x\n")
+            f.write("_atom_site_fract_y\n")
+            f.write("_atom_site_fract_z\n")
+            f.write("_atom_site_occupancy\n")
+
+            for i, (element, xyz) in enumerate(zip(elements, fractional), 1):
+
+                label = f"{element}{i}"
+
+                f.write(
+                    f"{label} {element} "
+                    f"{xyz[0]:.10f} "
+                    f"{xyz[1]:.10f} "
+                    f"{xyz[2]:.10f} 1.0\n"
+                )
+
+
+# =====================================================
+# PROCESS ALL INVEST FOLDERS
+# =====================================================
+
+invest_folders = sorted(
+    p for p in BASE_DIR.iterdir()
+    if p.is_dir() and p.name.startswith("INVEST")
+)
+
+print("INVEST folders found:", len(invest_folders))
+
+
+for folder in invest_folders:
+
+    print("\nProcessing:", folder.name)
+
+    reference_file = folder / "geom.xyz"
+    wigner_dir = folder / "wigner_geometries"
+
+    if not reference_file.exists() or not wigner_dir.is_dir():
+        print("Skipping: required files/folder missing")
+        continue
+
+    ref_elements, reference = read_xyz(reference_file)
+
+    fit_indices = [
+        i for i, element in enumerate(ref_elements)
+        if element.upper() != "H"
+    ]
+
+    if not fit_indices:
+        fit_indices = list(range(len(ref_elements)))
+
+    sample_files = sorted(wigner_dir.glob("sample_*.xyz"))
+
+    if not sample_files:
+        print("No samples found. Skipping.")
+        continue
+
+    phase_data = []
+
+    # Phase 1: equilibrium S0 geometry
+    phase_data.append((
+        ref_elements,
+        reference,
+        f"{folder.name}_S0"
+    ))
+
+    # Remaining phases: aligned Wigner geometries
+    for sample_file in sample_files:
+
+        elements, coordinates = read_xyz(sample_file)
+
+        if elements != ref_elements:
+            raise ValueError(
+                f"Atom ordering mismatch: {sample_file}"
+            )
+
+        aligned = align_structure(
+            reference,
+            coordinates,
+            fit_indices
+        )
+
+        phase_data.append((
+            elements,
+            aligned,
+            sample_file.stem
+        ))
+
+    # Write one multiphase CIF per INVEST
+    output_file = folder / f"{folder.name}_overlay.cif"
+
+    write_multiphase_cif(output_file, phase_data)
+
+    print("Samples:", len(sample_files))
+    print("Total phases:", len(phase_data))
+    print("Saved:", output_file)
+
+
+print("\nAll INVEST folders completed!")
+```
