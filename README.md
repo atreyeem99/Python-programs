@@ -50027,3 +50027,170 @@ for folder in invest_folders:
 
 print("\nAll INVEST folders completed!")
 ```
+#
+```
+
+import numpy as np
+from pathlib import Path
+
+# =====================================================
+# INPUT / OUTPUT
+# =====================================================
+
+BASE_DIR = Path("/home/atreyee/Project_SOC/Wigner_sampling")
+
+REFERENCE_XYZ = BASE_DIR / "geom.xyz"
+
+OUTPUT_DIR = BASE_DIR / "Aligned_structures"
+OUTPUT_DIR.mkdir(exist_ok=True)
+
+# =====================================================
+# READ XYZ
+# =====================================================
+
+def read_xyz(filename):
+
+    with open(filename, "r") as f:
+        lines = f.readlines()
+
+    n_atoms = int(lines[0].strip())
+
+    elements = []
+    coordinates = []
+
+    for line in lines[2:2+n_atoms]:
+        parts = line.split()
+        elements.append(parts[0])
+        coordinates.append([float(x) for x in parts[1:4]])
+
+    return elements, np.array(coordinates)
+
+
+# =====================================================
+# WRITE XYZ
+# =====================================================
+
+def write_xyz(filename, elements, coordinates, comment):
+
+    with open(filename, "w") as f:
+
+        f.write(f"{len(elements)}\n")
+        f.write(comment + "\n")
+
+        for element, xyz in zip(elements, coordinates):
+
+            f.write(
+                f"{element:<3s}"
+                f"{xyz[0]:16.8f}"
+                f"{xyz[1]:16.8f}"
+                f"{xyz[2]:16.8f}\n"
+            )
+
+
+# =====================================================
+# KABSCH ALIGNMENT
+# =====================================================
+
+def align_structure(reference, mobile, fit_indices):
+
+    ref_center = reference[fit_indices].mean(axis=0)
+    mob_center = mobile[fit_indices].mean(axis=0)
+
+    P = mobile[fit_indices] - mob_center
+    Q = reference[fit_indices] - ref_center
+
+    H = P.T @ Q
+
+    U, S, Vt = np.linalg.svd(H)
+
+    D = np.eye(3)
+
+    if np.linalg.det(U @ Vt) < 0:
+        D[2, 2] = -1
+
+    rotation = U @ D @ Vt
+
+    aligned = (mobile - mob_center) @ rotation + ref_center
+
+    return aligned
+
+
+# =====================================================
+# REFERENCE S0 GEOMETRY
+# =====================================================
+
+ref_elements, reference = read_xyz(REFERENCE_XYZ)
+
+fit_indices = [
+    i for i, element in enumerate(ref_elements)
+    if element.upper() != "H"
+]
+
+if not fit_indices:
+    fit_indices = list(range(len(ref_elements)))
+
+
+# =====================================================
+# ALIGN 100 WIGNER GEOMETRIES
+# =====================================================
+
+aligned_structures = []
+
+for i in range(1, 101):
+
+    xyz_file = BASE_DIR / f"sample_{i:04d}.xyz"
+
+    if not xyz_file.exists():
+        raise FileNotFoundError(f"Missing file: {xyz_file}")
+
+    elements, coordinates = read_xyz(xyz_file)
+
+    if elements != ref_elements:
+        raise ValueError(
+            f"Atom ordering mismatch: {xyz_file.name}"
+        )
+
+    aligned = align_structure(
+        reference,
+        coordinates,
+        fit_indices
+    )
+
+    aligned_structures.append(aligned)
+
+    write_xyz(
+        OUTPUT_DIR / xyz_file.name,
+        elements,
+        aligned,
+        f"Aligned {xyz_file.name} to equilibrium S0 geometry"
+    )
+
+    print(f"Aligned {xyz_file.name}")
+
+
+# =====================================================
+# COMBINE ALL 100 ALIGNED STRUCTURES
+# =====================================================
+
+combined_coordinates = np.vstack(aligned_structures)
+
+combined_elements = ref_elements * len(aligned_structures)
+
+write_xyz(
+    OUTPUT_DIR / "overlay_100.xyz",
+    combined_elements,
+    combined_coordinates,
+    "100 aligned Wigner sampled geometries"
+)
+
+
+# =====================================================
+# COMPLETED
+# =====================================================
+
+print("\nAlignment completed successfully!")
+print("Reference: geom.xyz")
+print("Structures aligned: 100")
+print("Output:", OUTPUT_DIR)
+print("Combined file: overlay_100.xyz")
+```
