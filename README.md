@@ -50194,3 +50194,111 @@ print("Structures aligned: 100")
 print("Output:", OUTPUT_DIR)
 print("Combined file: overlay_100.xyz")
 ```
+#
+```
+
+import os
+import shutil
+
+# Base directory
+base_dir = "/home/atreyee/Project_SOC/Top_10_SOC/Wigner_sampling"
+
+# Source and destination directories
+wigner_dir = os.path.join(base_dir, "Wigner_sampling")
+scs_dir = os.path.join(base_dir, "SCS-PBE-QIDH_Wigner_sampled_geom")
+soc_dir = os.path.join(base_dir, "SOC_MD4_at_Wigner_sampled_geom")
+
+# Create destination directories if they do not exist
+os.makedirs(scs_dir, exist_ok=True)
+os.makedirs(soc_dir, exist_ok=True)
+
+# Get all molecular folders
+molecule_folders = [
+    folder for folder in os.listdir(wigner_dir)
+    if os.path.isdir(os.path.join(wigner_dir, folder))
+]
+
+# Process each molecule
+for molecule in sorted(molecule_folders):
+
+    print(f"\nProcessing: {molecule}")
+
+    source_molecule = os.path.join(wigner_dir, molecule)
+
+    # Source files
+    xyz_dir = os.path.join(source_molecule, "wigner_geometries")
+
+    scs_input = os.path.join(scs_dir, molecule, "tddft.com")
+    soc_input = os.path.join(soc_dir, molecule, "soc.com")
+
+    # Check source directory
+    if not os.path.isdir(xyz_dir):
+        print(f"  WARNING: wigner_geometries not found for {molecule}")
+        continue
+
+    # Create molecular folders
+    scs_molecule_dir = os.path.join(scs_dir, molecule)
+    soc_molecule_dir = os.path.join(soc_dir, molecule)
+
+    os.makedirs(scs_molecule_dir, exist_ok=True)
+    os.makedirs(soc_molecule_dir, exist_ok=True)
+
+    # Check input files
+    if not os.path.isfile(scs_input):
+        print(f"  WARNING: tddft.com not found for {molecule}")
+
+    if not os.path.isfile(soc_input):
+        print(f"  WARNING: soc.com not found for {molecule}")
+
+    # Get all XYZ samples
+    xyz_files = sorted([
+        f for f in os.listdir(xyz_dir)
+        if f.endswith(".xyz")
+    ])
+
+    print(f"  Found {len(xyz_files)} XYZ samples")
+
+    # Process each sample
+    for xyz_file in xyz_files:
+
+        sample_name = os.path.splitext(xyz_file)[0]
+
+        # Create sample directories
+        scs_sample_dir = os.path.join(scs_molecule_dir, sample_name)
+        soc_sample_dir = os.path.join(soc_molecule_dir, sample_name)
+
+        os.makedirs(scs_sample_dir, exist_ok=True)
+        os.makedirs(soc_sample_dir, exist_ok=True)
+
+        # Copy XYZ as geom.xyz
+        source_xyz = os.path.join(xyz_dir, xyz_file)
+
+        shutil.copy2(
+            source_xyz,
+            os.path.join(scs_sample_dir, "geom.xyz")
+        )
+
+        shutil.copy2(
+            source_xyz,
+            os.path.join(soc_sample_dir, "geom.xyz")
+        )
+
+        # Copy respective input files
+        if os.path.isfile(scs_input):
+            shutil.copy2(
+                scs_input,
+                os.path.join(scs_sample_dir, "tddft.com")
+            )
+
+        if os.path.isfile(soc_input):
+            shutil.copy2(
+                soc_input,
+                os.path.join(soc_sample_dir, "soc.com")
+            )
+
+        print(f"    Created {sample_name}")
+
+    print(f"  Completed: {molecule}")
+
+print("\nAll folders processed successfully!")
+```
