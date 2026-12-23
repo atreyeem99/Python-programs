@@ -50351,3 +50351,378 @@ for folder in os.listdir(source_dir):
 
 print("\nAll folders processed successfully!")
 ```
+#
+```
+
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+from pathlib import Path
+
+# ==========================================================
+# INPUT DIRECTORIES
+# ==========================================================
+
+base_dir = Path(".")  # Change this if required
+
+scs_dir = base_dir / "all_csv_files_SCS"
+soc_dir = base_dir / "soc_csv_files"
+
+output_dir = base_dir / "KDE_Distribution_Plots"
+output_dir.mkdir(parents=True, exist_ok=True)
+
+# ==========================================================
+# PLOT SETTINGS
+# ==========================================================
+
+plt.rcParams.update({
+    "font.family": "Arial",
+    "font.size": 15,
+    "axes.labelsize": 17,
+    "axes.titlesize": 17,
+    "xtick.labelsize": 13,
+    "ytick.labelsize": 13,
+    "legend.fontsize": 13,
+    "pdf.fonttype": 42,
+    "ps.fonttype": 42
+})
+
+colors = {
+    "S1": "#2878B5",
+    "T1": "#E76F51",
+    "STG": "#299D75",
+    "SOC": "#2878B5"
+}
+
+# ==========================================================
+# GAUSSIAN KDE FUNCTION
+# ==========================================================
+
+def kde(data, x, bandwidth=None):
+
+    data = np.asarray(data, dtype=float)
+    data = data[np.isfinite(data)]
+
+    n = len(data)
+
+    if n == 0:
+        return np.zeros_like(x)
+
+    if bandwidth is None:
+
+        std = np.std(data, ddof=1) if n > 1 else 0.0
+
+        # Silverman's rule of thumb
+        bandwidth = 1.06 * std * n**(-1/5)
+
+        # Handle identical or nearly identical values
+        if not np.isfinite(bandwidth) or bandwidth < 1e-8:
+            bandwidth = max(abs(np.mean(data)) * 0.01, 0.01)
+
+    density = np.zeros_like(x, dtype=float)
+
+    for value in data:
+        density += np.exp(
+            -0.5 * ((x - value) / bandwidth)**2
+        )
+
+    density /= (n * bandwidth * np.sqrt(2 * np.pi))
+
+    return density
+
+
+# ==========================================================
+# COMMON AXES STYLING
+# ==========================================================
+
+def style_axis(ax):
+
+    ax.grid(
+        True,
+        color="grey",
+        linestyle="-",
+        linewidth=0.7,
+        alpha=0.4
+    )
+
+    for spine in ax.spines.values():
+        spine.set_linewidth(1.2)
+
+    ax.set_box_aspect(1)
+
+
+# ==========================================================
+# READ SCS CSV FILES
+# ==========================================================
+
+scs_files = sorted(scs_dir.glob("*.csv"))
+
+if len(scs_files) != 10:
+    print(f"WARNING: Found {len(scs_files)} SCS files instead of 10.")
+
+scs_data = {}
+
+for csv_file in scs_files:
+
+    print(f"Reading SCS: {csv_file.name}")
+
+    df = pd.read_csv(
+        csv_file,
+        header=None,
+        names=["Molecule", "S1", "T1", "STG"],
+        skipinitialspace=True
+    )
+
+    for col in ["S1", "T1", "STG"]:
+        df[col] = pd.to_numeric(df[col], errors="coerce")
+
+    df = df.dropna(subset=["S1", "T1", "STG"])
+
+    scs_data[csv_file.stem] = df
+
+
+# ==========================================================
+# READ SOC CSV FILES
+# ==========================================================
+
+soc_files = sorted(soc_dir.glob("*.csv"))
+
+if len(soc_files) != 10:
+    print(f"WARNING: Found {len(soc_files)} SOC files instead of 10.")
+
+soc_data = {}
+
+for csv_file in soc_files:
+
+    print(f"Reading SOC: {csv_file.name}")
+
+    df = pd.read_csv(
+        csv_file,
+        skipinitialspace=True
+    )
+
+    # Expected columns:
+    # Folder name, SOC (cm-1)
+
+    df.columns = df.columns.str.strip()
+
+    df["SOC (cm-1)"] = pd.to_numeric(
+        df["SOC (cm-1)"],
+        errors="coerce"
+    )
+
+    df = df.dropna(subset=["SOC (cm-1)"])
+
+    soc_data[csv_file.stem] = df
+
+
+# ==========================================================
+# FUNCTION TO CREATE A 5 x 2 KDE FIGURE
+# ==========================================================
+
+def create_kde_grid(data_dict, plot_type, output_name):
+
+    molecule_names = sorted(data_dict.keys())
+
+    if len(molecule_names) == 0:
+        print(f"No files found for {plot_type}.")
+        return
+
+    fig, axes = plt.subplots(
+        2, 5,
+        figsize=(25, 11)
+    )
+
+    axes = axes.flatten()
+
+    for i, molecule in enumerate(molecule_names):
+
+        ax = axes[i]
+
+        df = data_dict[molecule]
+
+        # --------------------------------------------------
+        # SCS KDE: S1, T1, STG
+        # --------------------------------------------------
+
+        if plot_type == "SCS":
+
+            all_values = df[
+                ["S1", "T1", "STG"]
+            ].values.flatten()
+
+            max_abs = np.max(np.abs(all_values))
+
+            # Common x-axis centred at zero
+            x = np.linspace(
+                -max_abs * 1.15,
+                max_abs * 1.15,
+                600
+            )
+
+            for col in ["S1", "T1", "STG"]:
+
+                density = kde(
+                    df[col].values,
+                    x
+                )
+
+                ax.plot(
+                    x,
+                    density,
+                    color=colors[col],
+                    linewidth=2.5,
+                    label=col
+                )
+
+            ax.axvline(
+                0,
+                color="black",
+                linestyle="--",
+                linewidth=1.1,
+                alpha=0.7
+            )
+
+            ax.set_xlabel(
+                "Energy (eV)",
+                labelpad=8
+            )
+
+            ax.set_ylabel(
+                "Probability density",
+                labelpad=8
+            )
+
+            ax.set_xlim(
+                -max_abs * 1.15,
+                max_abs * 1.15
+            )
+
+            ax.legend(
+                loc="best",
+                frameon=True,
+                facecolor="white",
+                edgecolor="grey"
+            )
+
+        # --------------------------------------------------
+        # SOC KDE
+        # --------------------------------------------------
+
+        elif plot_type == "SOC":
+
+            values = df["SOC (cm-1)"].values
+
+            max_value = np.max(values)
+            min_value = np.min(values)
+
+            padding = max(
+                (max_value - min_value) * 0.15,
+                max(abs(max_value) * 0.15, 0.01)
+            )
+
+            x = np.linspace(
+                min_value - padding,
+                max_value + padding,
+                600
+            )
+
+            density = kde(values, x)
+
+            ax.plot(
+                x,
+                density,
+                color=colors["SOC"],
+                linewidth=2.8,
+                label="SOC"
+            )
+
+            ax.set_xlabel(
+                r"SOC (cm$^{-1}$)",
+                labelpad=8
+            )
+
+            ax.set_ylabel(
+                "Probability density",
+                labelpad=8
+            )
+
+            ax.set_xlim(
+                min_value - padding,
+                max_value + padding
+            )
+
+            ax.legend(
+                loc="best",
+                frameon=True,
+                facecolor="white",
+                edgecolor="grey"
+            )
+
+        # --------------------------------------------------
+        # TITLE AND COMMON STYLING
+        # --------------------------------------------------
+
+        ax.set_title(
+            molecule.replace("_", "-"),
+            pad=12,
+            fontweight="bold"
+        )
+
+        style_axis(ax)
+
+    # Hide unused axes if fewer than 10 files
+    for j in range(len(molecule_names), len(axes)):
+        axes[j].set_visible(False)
+
+    fig.tight_layout(
+        pad=2.0,
+        w_pad=1.5,
+        h_pad=2.0
+    )
+
+    output_path = output_dir / output_name
+
+    fig.savefig(
+        output_path,
+        format="pdf",
+        bbox_inches="tight"
+    )
+
+    fig.savefig(
+        output_path.with_suffix(".png"),
+        dpi=400,
+        bbox_inches="tight"
+    )
+
+    print(f"\nSaved: {output_path}")
+
+    plt.show()
+    plt.close(fig)
+
+
+# ==========================================================
+# GENERATE SCS AND SOC FIGURES
+# ==========================================================
+
+create_kde_grid(
+    scs_data,
+    "SCS",
+    "SCS_KDE_Distributions.pdf"
+)
+
+create_kde_grid(
+    soc_data,
+    "SOC",
+    "SOC_KDE_Distributions.pdf"
+)
+
+print("\n==========================================")
+print("ALL KDE PLOTS GENERATED SUCCESSFULLY")
+print("==========================================")
+print(f"SCS molecules: {len(scs_data)}")
+print(f"SOC molecules: {len(soc_data)}")
+print("Total individual KDE plots:",
+      len(scs_data) + len(soc_data))
+print(f"Output directory: {output_dir.resolve()}")
+```
