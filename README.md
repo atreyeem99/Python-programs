@@ -50826,3 +50826,847 @@ for molecule in molecule_folders:
 
 print("\nAll folders and files created successfully!")
 ```
+#
+```
+
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+from pathlib import Path
+
+
+# ==========================================================
+# INPUT DIRECTORIES AND FILES
+# ==========================================================
+
+base_dir = Path(".")
+
+scs_dir = base_dir / "all_csv_files_SCS"
+soc_dir = base_dir / "soc_csv_files"
+
+scs_reference_file = base_dir / "scs_s0_geom.csv"
+soc_reference_file = base_dir / "soc_S0_S1_T1.csv"
+
+output_dir = base_dir / "KDE_Distribution_Plots"
+output_dir.mkdir(parents=True, exist_ok=True)
+
+
+# ==========================================================
+# PLOT SETTINGS
+# ==========================================================
+
+plt.rcParams.update({
+    "font.family": "Arial",
+    "font.size": 22,
+    "axes.labelsize": 26,
+    "axes.titlesize": 30,
+    "xtick.labelsize": 22,
+    "ytick.labelsize": 22,
+    "legend.fontsize": 21,
+    "pdf.fonttype": 42,
+    "ps.fonttype": 42
+})
+
+
+# ==========================================================
+# DARK COLOURS
+# ==========================================================
+
+# SCS KDE curves and corresponding S0 reference lines
+
+colors = {
+    "S1": "#155A91",
+    "T1": "#C94F36",
+    "STG": "#16845B",
+    "SOC": "#155A91"
+}
+
+
+# SOC reference lines: contrasting colours
+
+soc_reference_colors = {
+    "S0": "#B00020",       # Dark crimson
+    "S1": "#007F7F",       # Dark teal
+    "T1": "#7B2CBF"        # Dark purple
+}
+
+
+# ==========================================================
+# LEGEND LABELS
+# ==========================================================
+
+latex_labels = {
+    "S1": r"S$_1$",
+    "T1": r"T$_1$",
+    "STG": r"$\Delta E_{\mathrm{ST}}$",
+    "SOC": "SOC"
+}
+
+
+# ==========================================================
+# GAUSSIAN KDE FUNCTION
+# ==========================================================
+
+def kde(data, x, bandwidth=None):
+
+    data = np.asarray(data, dtype=float)
+    data = data[np.isfinite(data)]
+
+    n = len(data)
+
+    if n == 0:
+        return np.zeros_like(x)
+
+    if bandwidth is None:
+
+        std = np.std(data, ddof=1) if n > 1 else 0.0
+
+        bandwidth = 1.06 * std * n**(-1/5)
+
+        if not np.isfinite(bandwidth) or bandwidth < 1e-8:
+            bandwidth = max(abs(np.mean(data)) * 0.01, 0.01)
+
+    density = np.zeros_like(x, dtype=float)
+
+    for value in data:
+
+        density += np.exp(
+            -0.5 * ((x - value) / bandwidth)**2
+        )
+
+    density /= (
+        n * bandwidth * np.sqrt(2 * np.pi)
+    )
+
+    return density
+
+
+# ==========================================================
+# AUTOMATIC LEGEND POSITION
+# ==========================================================
+
+def get_legend_position(reference_values, x_midpoint):
+
+    reference_values = np.asarray(
+        reference_values,
+        dtype=float
+    )
+
+    reference_values = reference_values[
+        np.isfinite(reference_values)
+    ]
+
+    if len(reference_values) == 0:
+        return "best"
+
+    median_position = np.median(reference_values)
+
+    if median_position > x_midpoint:
+        return "upper left"
+
+    return "upper right"
+
+
+# ==========================================================
+# COMMON AXES STYLING
+# ==========================================================
+
+def style_axis(ax):
+
+    ax.grid(
+        True,
+        color="grey",
+        linestyle="-",
+        linewidth=0.8,
+        alpha=0.4
+    )
+
+    ax.tick_params(
+        axis="both",
+        which="major",
+        labelsize=22,
+        width=1.3,
+        length=6
+    )
+
+    for spine in ax.spines.values():
+        spine.set_linewidth(1.4)
+
+    ax.set_box_aspect(1)
+
+
+# ==========================================================
+# COMMON LEGEND STYLE
+# ==========================================================
+
+def add_legend(ax, location):
+
+    ax.legend(
+        loc=location,
+        ncol=1,
+        frameon=True,
+        facecolor="white",
+        edgecolor="grey",
+        framealpha=1.0,
+        fontsize=21,
+        handlelength=2.0,
+        handletextpad=0.7,
+        labelspacing=0.5,
+        borderpad=0.5
+    )
+
+
+# ==========================================================
+# FUNCTION TO DRAW SOC REFERENCE LINES
+# ==========================================================
+
+def draw_soc_reference_lines(ax, soc_values, x_min, x_max):
+
+    """
+    Draw S0, S1 and T1 SOC reference lines.
+
+    If two or more reference values overlap, their displayed
+    positions are shifted slightly to make all colours visible.
+
+    The original SOC values are not modified.
+    """
+
+    reference_items = [
+        ("S0", soc_values["S0"]),
+        ("S1", soc_values["S1"]),
+        ("T1", soc_values["T1"])
+    ]
+
+    # Sort reference values by numerical position
+    reference_items.sort(key=lambda item: item[1])
+
+    # Group identical or nearly identical values
+    groups = []
+
+    tolerance = (x_max - x_min) * 1e-8
+
+    for key, value in reference_items:
+
+        matched = False
+
+        for group in groups:
+
+            if abs(value - group[0][1]) <= tolerance:
+                group.append((key, value))
+                matched = True
+                break
+
+        if not matched:
+            groups.append([(key, value)])
+
+    # Visual separation for overlapping lines
+    visual_offset = (x_max - x_min) * 0.012
+
+    for group in groups:
+
+        n = len(group)
+
+        if n == 1:
+
+            offsets = [0.0]
+
+        else:
+
+            offsets = np.linspace(
+                -visual_offset * (n - 1) / 2,
+                visual_offset * (n - 1) / 2,
+                n
+            )
+
+        for (key, value), displacement in zip(group, offsets):
+
+            ax.axvline(
+                value + displacement,
+                color=soc_reference_colors[key],
+                linestyle=":",
+                linewidth=3.2,
+                alpha=1.0,
+                zorder=5
+            )
+
+
+# ==========================================================
+# READ SCS WIGNER-SAMPLED CSV FILES
+# ==========================================================
+
+scs_files = sorted(scs_dir.glob("*.csv"))
+
+if len(scs_files) != 10:
+    print(
+        f"WARNING: Found {len(scs_files)} SCS files "
+        f"instead of 10."
+    )
+
+scs_data = {}
+
+for csv_file in scs_files:
+
+    print(f"Reading SCS: {csv_file.name}")
+
+    df = pd.read_csv(
+        csv_file,
+        header=None,
+        names=["Molecule", "S1", "T1", "STG"],
+        skipinitialspace=True
+    )
+
+    df["Molecule"] = (
+        df["Molecule"].astype(str).str.strip()
+    )
+
+    for col in ["S1", "T1", "STG"]:
+
+        df[col] = pd.to_numeric(
+            df[col],
+            errors="coerce"
+        )
+
+    df = df.dropna(
+        subset=["S1", "T1", "STG"]
+    )
+
+    scs_data[csv_file.stem] = df
+
+
+# ==========================================================
+# READ SCS S0 GEOMETRY REFERENCE VALUES
+# ==========================================================
+
+scs_reference = pd.read_csv(
+    scs_reference_file,
+    header=None,
+    names=["Molecule", "S1", "T1", "STG"],
+    skipinitialspace=True
+)
+
+scs_reference["Molecule"] = (
+    scs_reference["Molecule"].astype(str).str.strip()
+)
+
+for col in ["S1", "T1", "STG"]:
+
+    scs_reference[col] = pd.to_numeric(
+        scs_reference[col],
+        errors="coerce"
+    )
+
+scs_reference = scs_reference.set_index("Molecule")
+
+print("\nSCS S0 geometry reference values loaded.")
+
+
+# ==========================================================
+# READ SOC WIGNER-SAMPLED CSV FILES
+# ==========================================================
+
+soc_files = sorted(soc_dir.glob("*.csv"))
+
+if len(soc_files) != 10:
+    print(
+        f"WARNING: Found {len(soc_files)} SOC files "
+        f"instead of 10."
+    )
+
+soc_data = {}
+
+for csv_file in soc_files:
+
+    print(f"Reading SOC: {csv_file.name}")
+
+    df = pd.read_csv(
+        csv_file,
+        skipinitialspace=True
+    )
+
+    df.columns = df.columns.str.strip()
+
+    df["Folder name"] = (
+        df["Folder name"].astype(str).str.strip()
+    )
+
+    df["SOC (cm-1)"] = pd.to_numeric(
+        df["SOC (cm-1)"],
+        errors="coerce"
+    )
+
+    df = df.dropna(
+        subset=["SOC (cm-1)"]
+    )
+
+    soc_data[csv_file.stem] = df
+
+
+# ==========================================================
+# READ SOC S0, S1 AND T1 GEOMETRY REFERENCE VALUES
+# ==========================================================
+
+soc_reference = pd.read_csv(
+    soc_reference_file,
+    skipinitialspace=True
+)
+
+soc_reference.columns = (
+    soc_reference.columns.str.strip()
+)
+
+soc_reference["Molecule"] = (
+    soc_reference["Molecule"].astype(str).str.strip()
+)
+
+soc_reference_columns = [
+    "SOC_S0 (cm-1)",
+    "SOC_S1 (cm-1)",
+    "SOC_T1 (cm-1)"
+]
+
+for col in soc_reference_columns:
+
+    soc_reference[col] = pd.to_numeric(
+        soc_reference[col],
+        errors="coerce"
+    )
+
+soc_reference = soc_reference.set_index("Molecule")
+
+print("SOC S0, S1 and T1 geometry reference values loaded.")
+
+
+# ==========================================================
+# CREATE SCS KDE FIGURE
+# ==========================================================
+
+def create_scs_grid():
+
+    molecule_names = sorted(scs_data.keys())
+
+    fig, axes = plt.subplots(
+        2,
+        5,
+        figsize=(30, 15)
+    )
+
+    axes = axes.flatten()
+
+    for i, molecule in enumerate(molecule_names):
+
+        print(f"Plotting SCS: {molecule}")
+
+        ax = axes[i]
+
+        df = scs_data[molecule]
+
+        # ----------------------------------------------
+        # S0 geometry reference values
+        # ----------------------------------------------
+
+        if molecule not in scs_reference.index:
+
+            raise ValueError(
+                f"SCS reference missing for {molecule}"
+            )
+
+        ref = scs_reference.loc[molecule]
+
+        ref_s1 = ref["S1"]
+        ref_t1 = ref["T1"]
+        ref_stg = ref["STG"]
+
+        if not np.all(
+            np.isfinite([ref_s1, ref_t1, ref_stg])
+        ):
+
+            raise ValueError(
+                f"Invalid SCS reference values for {molecule}"
+            )
+
+        # ----------------------------------------------
+        # Symmetric x-axis range about zero
+        # ----------------------------------------------
+
+        all_values = np.concatenate([
+            df[["S1", "T1", "STG"]].values.flatten(),
+            [ref_s1, ref_t1, ref_stg]
+        ])
+
+        max_abs = np.max(np.abs(all_values))
+
+        x_limit = max_abs * 1.15
+
+        x = np.linspace(
+            -x_limit,
+            x_limit,
+            600
+        )
+
+        # ----------------------------------------------
+        # Wigner-sampled KDE curves
+        # ----------------------------------------------
+
+        for col in ["S1", "T1", "STG"]:
+
+            density = kde(
+                df[col].values,
+                x
+            )
+
+            ax.plot(
+                x,
+                density,
+                color=colors[col],
+                linewidth=3.2,
+                label=latex_labels[col],
+                zorder=3
+            )
+
+        # ----------------------------------------------
+        # S0 geometry reference lines
+        # All lines dotted
+        # ----------------------------------------------
+
+        reference_values = {
+            "S1": ref_s1,
+            "T1": ref_t1,
+            "STG": ref_stg
+        }
+
+        for col, value in reference_values.items():
+
+            ax.axvline(
+                value,
+                color=colors[col],
+                linestyle=":",
+                linewidth=3.0,
+                alpha=1.0,
+                zorder=4
+            )
+
+        # Zero reference line
+        ax.axvline(
+            0,
+            color="black",
+            linestyle=":",
+            linewidth=1.5,
+            alpha=0.8,
+            zorder=2
+        )
+
+        # ----------------------------------------------
+        # Axis labels
+        # ----------------------------------------------
+
+        ax.set_xlabel(
+            "Energy (eV)",
+            fontsize=26,
+            labelpad=10
+        )
+
+        ax.set_ylabel(
+            "Probability density",
+            fontsize=26,
+            labelpad=10
+        )
+
+        ax.set_xlim(
+            -x_limit,
+            x_limit
+        )
+
+        # ----------------------------------------------
+        # Legend opposite to reference lines
+        # ----------------------------------------------
+
+        legend_location = get_legend_position(
+            [ref_s1, ref_t1, ref_stg],
+            x_midpoint=0.0
+        )
+
+        add_legend(
+            ax,
+            legend_location
+        )
+
+        # ----------------------------------------------
+        # Molecule title
+        # ----------------------------------------------
+
+        ax.set_title(
+            molecule,
+            fontsize=30,
+            fontweight="bold",
+            pad=15
+        )
+
+        style_axis(ax)
+
+    # Hide unused subplots
+    for j in range(len(molecule_names), len(axes)):
+        axes[j].set_visible(False)
+
+    fig.tight_layout(
+        pad=2.5,
+        w_pad=1.8,
+        h_pad=2.5
+    )
+
+    # Save PDF
+    pdf_path = output_dir / "SCS_KDE_Distributions.pdf"
+
+    fig.savefig(
+        pdf_path,
+        format="pdf",
+        bbox_inches="tight"
+    )
+
+    # Save 400 dpi PNG
+    fig.savefig(
+        output_dir / "SCS_KDE_Distributions.png",
+        dpi=400,
+        bbox_inches="tight"
+    )
+
+    print(f"\nSaved: {pdf_path}")
+
+    plt.show()
+    plt.close(fig)
+
+
+# ==========================================================
+# CREATE SOC KDE FIGURE
+# ==========================================================
+
+def create_soc_grid():
+
+    molecule_names = sorted(soc_data.keys())
+
+    fig, axes = plt.subplots(
+        2,
+        5,
+        figsize=(30, 15)
+    )
+
+    axes = axes.flatten()
+
+    for i, molecule in enumerate(molecule_names):
+
+        print(f"Plotting SOC: {molecule}")
+
+        ax = axes[i]
+
+        df = soc_data[molecule]
+
+        # ----------------------------------------------
+        # SOC reference values
+        # ----------------------------------------------
+
+        if molecule not in soc_reference.index:
+
+            raise ValueError(
+                f"SOC reference missing for {molecule}"
+            )
+
+        ref = soc_reference.loc[molecule]
+
+        soc_s0 = ref["SOC_S0 (cm-1)"]
+        soc_s1 = ref["SOC_S1 (cm-1)"]
+        soc_t1 = ref["SOC_T1 (cm-1)"]
+
+        if not np.all(
+            np.isfinite([soc_s0, soc_s1, soc_t1])
+        ):
+
+            raise ValueError(
+                f"Invalid SOC reference values for {molecule}"
+            )
+
+        # ----------------------------------------------
+        # X-axis range
+        # ----------------------------------------------
+
+        values = df["SOC (cm-1)"].values
+
+        all_values = np.concatenate([
+            values,
+            [soc_s0, soc_s1, soc_t1]
+        ])
+
+        min_value = np.min(all_values)
+        max_value = np.max(all_values)
+
+        padding = max(
+            (max_value - min_value) * 0.15,
+            max(abs(max_value) * 0.15, 0.01)
+        )
+
+        x_min = min_value - padding
+        x_max = max_value + padding
+
+        x = np.linspace(
+            x_min,
+            x_max,
+            600
+        )
+
+        # ----------------------------------------------
+        # Wigner-sampled SOC KDE
+        # ----------------------------------------------
+
+        density = kde(
+            values,
+            x
+        )
+
+        ax.plot(
+            x,
+            density,
+            color=colors["SOC"],
+            linewidth=3.2,
+            label=latex_labels["SOC"],
+            zorder=3
+        )
+
+        # ----------------------------------------------
+        # SOC reference lines
+        # Distinct colours and visual separation
+        # for overlapping values
+        # ----------------------------------------------
+
+        soc_values = {
+            "S0": soc_s0,
+            "S1": soc_s1,
+            "T1": soc_t1
+        }
+
+        draw_soc_reference_lines(
+            ax,
+            soc_values,
+            x_min,
+            x_max
+        )
+
+        # ----------------------------------------------
+        # Axis labels
+        # ----------------------------------------------
+
+        ax.set_xlabel(
+            r"SOC (cm$^{-1}$)",
+            fontsize=26,
+            labelpad=10
+        )
+
+        ax.set_ylabel(
+            "Probability density",
+            fontsize=26,
+            labelpad=10
+        )
+
+        ax.set_xlim(
+            x_min,
+            x_max
+        )
+
+        # ----------------------------------------------
+        # Legend opposite to reference lines
+        # ----------------------------------------------
+
+        legend_location = get_legend_position(
+            [soc_s0, soc_s1, soc_t1],
+            x_midpoint=(x_min + x_max) / 2
+        )
+
+        add_legend(
+            ax,
+            legend_location
+        )
+
+        # ----------------------------------------------
+        # Molecule title
+        # ----------------------------------------------
+
+        ax.set_title(
+            molecule,
+            fontsize=30,
+            fontweight="bold",
+            pad=15
+        )
+
+        style_axis(ax)
+
+    # Hide unused subplots
+    for j in range(len(molecule_names), len(axes)):
+        axes[j].set_visible(False)
+
+    fig.tight_layout(
+        pad=2.5,
+        w_pad=1.8,
+        h_pad=2.5
+    )
+
+    # Save PDF
+    pdf_path = output_dir / "SOC_KDE_Distributions.pdf"
+
+    fig.savefig(
+        pdf_path,
+        format="pdf",
+        bbox_inches="tight"
+    )
+
+    # Save 400 dpi PNG
+    fig.savefig(
+        output_dir / "SOC_KDE_Distributions.png",
+        dpi=400,
+        bbox_inches="tight"
+    )
+
+    print(f"\nSaved: {pdf_path}")
+
+    plt.show()
+    plt.close(fig)
+
+
+# ==========================================================
+# GENERATE SCS FIGURE
+# ==========================================================
+
+print("\nGenerating SCS KDE distributions...")
+
+create_scs_grid()
+
+
+# ==========================================================
+# GENERATE SOC FIGURE
+# ==========================================================
+
+print("\nGenerating SOC KDE distributions...")
+
+create_soc_grid()
+
+
+# ==========================================================
+# FINAL SUMMARY
+# ==========================================================
+
+print("\n==============================================")
+print("       ALL KDE PLOTS GENERATED")
+print("==============================================")
+
+print(f"SCS molecules: {len(scs_data)}")
+print(f"SOC molecules: {len(soc_data)}")
+
+print(
+    f"Total individual KDE plots: "
+    f"{len(scs_data) + len(soc_data)}"
+)
+
+print(f"\nOutput directory: {output_dir.resolve()}")
+
+print("\nGenerated files:")
+print("1. SCS_KDE_Distributions.pdf")
+print("2. SCS_KDE_Distributions.png")
+print("3. SOC_KDE_Distributions.pdf")
+print("4. SOC_KDE_Distributions.png")
+```
