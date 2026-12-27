@@ -51708,3 +51708,200 @@ for xyz_file in ROOT_DIR.rglob("*.xyz"):
 
 print(f"\nTotal XYZ files updated: {count}")
 ```
+#
+```
+
+#!/usr/bin/env python3
+
+import numpy as np
+from scipy.interpolate import RegularGridInterpolator
+
+
+def read_cube(filename):
+
+    with open(filename, "r") as f:
+        lines = f.readlines()
+
+    # Number of atoms and grid origin
+    atom_info = lines[2].split()
+    natoms = int(atom_info[0])
+    origin = np.array([float(x) for x in atom_info[1:4]])
+
+    # Grid dimensions and vectors
+    grid = []
+    vectors = []
+
+    for i in range(3, 6):
+        fields = lines[i].split()
+        grid.append(int(fields[0]))
+        vectors.append([float(x) for x in fields[1:4]])
+
+    grid = np.array(grid)
+    vectors = np.array(vectors)
+
+    # Atomic geometry
+    header_end = 6 + abs(natoms)
+    header = lines[:header_end]
+
+    # Read density values
+    values = np.fromstring(
+        " ".join(lines[header_end:]), sep=" "
+    )
+
+    expected = int(np.prod(grid))
+
+    if len(values) != expected:
+        raise ValueError(
+            f"{filename}: Expected {expected} values, "
+            f"found {len(values)}"
+        )
+
+    # Cube data: z index varies fastest
+    density = values.reshape(tuple(grid))
+
+    return {
+        "header": header,
+        "origin": origin,
+        "grid": grid,
+        "vectors": vectors,
+        "density": density
+    }
+
+
+# --------------------------------------------------
+# INPUT FILES
+# --------------------------------------------------
+
+file_7AP = "7AP.cube"
+file_1AP = "1AP.cube"
+
+# --------------------------------------------------
+# READ CUBE FILES
+# --------------------------------------------------
+
+cube7 = read_cube(file_7AP)
+cube1 = read_cube(file_1AP)
+
+# --------------------------------------------------
+# CHECK GRID ORIENTATION
+# --------------------------------------------------
+
+for cube in (cube7, cube1):
+
+    off_diagonal = cube["vectors"] - np.diag(
+        np.diag(cube["vectors"])
+    )
+
+    if not np.allclose(off_diagonal, 0, atol=1e-8):
+        raise ValueError(
+            "This script requires axis-aligned cube grids."
+        )
+
+# --------------------------------------------------
+# CREATE 7AP INTERPOLATOR
+# --------------------------------------------------
+
+origin7 = cube7["origin"]
+grid7 = cube7["grid"]
+vec7 = cube7["vectors"]
+
+axes7 = [
+    origin7[i] + np.arange(grid7[i]) * vec7[i, i]
+    for i in range(3)
+]
+
+interpolator = RegularGridInterpolator(
+    axes7,
+    cube7["density"],
+    method="linear",
+    bounds_error=False,
+    fill_value=0.0
+)
+
+# --------------------------------------------------
+# INTERPOLATE 7AP DENSITY ONTO 1AP GRID
+# --------------------------------------------------
+
+origin1 = cube1["origin"]
+grid1 = cube1["grid"]
+vec1 = cube1["vectors"]
+
+axes1 = [
+    origin1[i] + np.arange(grid1[i]) * vec1[i, i]
+    for i in range(3)
+]
+
+nx, ny, nz = grid1
+
+density_7AP_on_1AP = np.empty(
+    (nx, ny, nz), dtype=float
+)
+
+# Process in chunks to reduce memory usage
+Y, Z = np.meshgrid(
+    axes1[1],
+    axes1[2],
+    indexing="ij"
+)
+
+yz = np.column_stack((Y.ravel(), Z.ravel()))
+
+for i, x in enumerate(axes1[0]):
+
+    points = np.column_stack((
+        np.full(ny * nz, x),
+        yz
+    ))
+
+    density_7AP_on_1AP[i] = interpolator(
+        points
+    ).reshape(ny, nz)
+
+# --------------------------------------------------
+# DENSITY SUBTRACTION
+# --------------------------------------------------
+
+density_difference = (
+    density_7AP_on_1AP - cube1["density"]
+)
+
+# --------------------------------------------------
+# WRITE OUTPUT CUBE
+# --------------------------------------------------
+
+output_file = "7AP_minus_1AP.cube"
+
+with open(output_file, "w") as f:
+
+    # Preserve complete 1AP header and geometry
+    f.writelines(cube1["header"])
+
+    # Write density difference
+    flat = density_difference.ravel()
+
+    for i in range(0, len(flat), 6):
+
+        f.write(
+            " ".join(
+                f"{v:13.5E}"
+                for v in flat[i:i+6]
+            ) + "\n"
+        )
+
+# --------------------------------------------------
+# SUMMARY
+# --------------------------------------------------
+
+print("\nDensity subtraction completed!")
+print("--------------------------------")
+print("Output:", output_file)
+print("Operation: rho(7AP) - rho(1AP)")
+print("Output geometry: 1AP")
+print("Output grid:", grid1)
+print("Minimum density difference:",
+      np.min(density_difference))
+print("Maximum density difference:",
+      np.max(density_difference))
+print("Mean density difference:",
+      np.mean(density_difference))
+```
