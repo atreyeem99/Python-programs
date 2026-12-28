@@ -51905,3 +51905,41 @@ print("Maximum density difference:",
 print("Mean density difference:",
       np.mean(density_difference))
 ```
+#
+```
+#!/usr/bin/env python3
+
+from pathlib import Path
+
+# Replacement comment line
+NEW_COMMENT = "Extrapolated CCSD(T)/cc-pVTZ geometry"
+
+# Search directory (change if required)
+ROOT_DIR = Path(".")
+
+count = 0
+
+for xyz_file in ROOT_DIR.rglob("*.xyz"):
+
+    try:
+        with open(xyz_file, "r") as f:
+            lines = f.readlines()
+
+        if len(lines) < 2:
+            print(f"Skipping (invalid XYZ): {xyz_file}")
+            continue
+
+        # Replace only the second line
+        lines[1] = NEW_COMMENT + "\n"
+
+        with open(xyz_file, "w") as f:
+            f.writelines(lines)
+
+        count += 1
+        print(f"Updated: {xyz_file}")
+
+    except Exception as e:
+        print(f"Error processing {xyz_file}: {e}")
+
+print(f"\nTotal XYZ files updated: {count}")
+```
