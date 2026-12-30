@@ -52318,3 +52318,44 @@ print("Total individual KDE plots:",
       len(scs_data) + len(soc_data))
 print(f"Output directory: {output_dir.resolve()}")
 ```
+#
+```
+import numpy as np
+
+with open("geom.xyz") as f:
+    lines = f.readlines()
+
+coords = np.array([[float(x) for x in line.split()[1:4]]
+                   for line in lines[2:] if len(line.split()) >= 4])
+
+centre = coords.mean(axis=0)
+centred = coords - centre
+
+# Find the molecular plane using SVD
+_, _, vh = np.linalg.svd(centred, full_matrices=False)
+normal = vh[-1]
+
+# Rotate the plane normal onto the z-axis
+z_axis = np.array([0.0, 0.0, 1.0])
+v = np.cross(normal, z_axis)
+s = np.linalg.norm(v)
+c = np.dot(normal, z_axis)
+
+if s < 1e-12:
+    R = np.eye(3) if c > 0 else np.diag([1, -1, -1])
+else:
+    K = np.array([[0, -v[2], v[1]],
+                  [v[2], 0, -v[0]],
+                  [-v[1], v[0], 0]])
+    R = np.eye(3) + K + K @ K * ((1-c)/s**2)
+
+rotated = centred @ R.T
+
+with open("geom_xy.xyz", "w") as f:
+    f.write(lines[0])
+    f.write(lines[1])
+    for line, xyz in zip(lines[2:], rotated):
+        p = line.split()
+        if len(p) >= 4:
+            f.write(f"{p[0]:2s} {xyz[0]:16.10f} {xyz[1]:16.10f} {xyz[2]:16.10f}\n")
+```
