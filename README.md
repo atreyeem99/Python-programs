@@ -52397,3 +52397,106 @@ for xyz_file in ROOT_DIR.rglob("*.xyz"):
 
 print(f"\nTotal XYZ files updated: {count}")
 ```
+#
+```
+
+cat > prepare_remaining_geometries.py <<'PY'
+from pathlib import Path
+import shutil
+import sys
+import numpy as np
+
+root = Path(".").resolve()
+xyz_dir = root.parent / "XYZ_117"
+template_dir = root / "Cyclazine_C3h"
+
+templates = ["hf.com", "cas.com"]
+apply_changes = "--apply" in sys.argv
+
+for name in templates:
+    if not (template_dir / name).is_file():
+        raise FileNotFoundError(template_dir / name)
+
+def rotate_to_xy(lines, output):
+    n = int(lines[0].strip())
+    if len(lines) < n + 2:
+        raise ValueError("Unexpected XYZ format")
+
+    atoms = [line.split() for line in lines[2:2+n]]
+    coords = np.array([
+        [float(v) for v in atom[1:4]]
+        for atom in atoms
+    ])
+
+    centre = coords.mean(axis=0)
+    centred = coords - centre
+
+    _, _, vh = np.linalg.svd(centred, full_matrices=False)
+    normal = vh[-1]
+
+    z_axis = np.array([0.0, 0.0, 1.0])
+    v = np.cross(normal, z_axis)
+    s = np.linalg.norm(v)
+    c = np.clip(np.dot(normal, z_axis), -1.0, 1.0)
+
+    if s < 1e-12:
+        R = np.eye(3) if c > 0 else np.diag([1.0, -1.0, -1.0])
+    else:
+        K = np.array([
+            [0, -v[2], v[1]],
+            [v[2], 0, -v[0]],
+            [-v[1], v[0], 0]
+        ])
+        R = np.eye(3) + K + K @ K * ((1-c)/s**2)
+
+    rotated = centred @ R.T
+
+    with output.open("w") as f:
+        f.write(lines[0] + "\n")
+        f.write(lines[1] + "\n")
+        for atom, xyz in zip(atoms, rotated):
+            f.write(
+                f"{atom[0]:2s} "
+                f"{xyz[0]:16.10f} {xyz[1]:16.10f} {xyz[2]:16.10f}\n"
+            )
+
+    return np.ptp(rotated, axis=0)
+
+created = 0
+skipped = 0
+
+for xyz_file in sorted(xyz_dir.glob("*.xyz")):
+    folder = root / xyz_file.stem
+
+    if folder.exists():
+        print(f"SKIP existing folder: {folder.name}")
+        skipped += 1
+        continue
+
+    print(f"{'CREATE' if apply_changes else 'WOULD CREATE'}: {folder.name}")
+
+    if not apply_changes:
+        continue
+
+    folder.mkdir()
+    original = xyz_file.read_text().splitlines()
+
+    (folder / "geom_old.xyz").write_text(
+        "\n".join(original) + "\n"
+    )
+
+    spans = rotate_to_xy(original, folder / "geom.xyz")
+
+    for name in templates:
+        shutil.copy2(template_dir / name, folder / name)
+
+    print(f"  XY spans: {spans}")
+    created += 1
+
+if apply_changes:
+    print(f"\nFinished. Created: {created}; skipped existing: {skipped}")
+else:
+    print(f"\nDRY RUN. Would create new folders; existing folders skipped: {skipped}")
+    print("If this list is correct, run again with --apply.")
+PY
+```
